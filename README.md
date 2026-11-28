@@ -48,8 +48,8 @@ dsh plugin --profile <name> add github:miqian-nomad/dsh-browser-playwright-codex
 implementation of `browser_evaluate` (its dynamic evaluation), which this package ships switched off.
 [SECURITY.md](https://github.com/miqian-nomad/dsh-browser-playwright-codex/blob/main/SECURITY.md) says what each
 finding actually is, whether a capability gate makes it reachable (two of the warnings are not gate-controlled:
-cannot do with your logins (URL policy, CDP allow-list, dialog policy, no telemetry, and `browser_fill`
-refuses password / one-time-code / card fields). Counts move as the scanner and the code change — their own report is the
+the login-state write and the local test server in the acceptance script), and explains what the plugin can and
+cannot do with your logins (URL policy, CDP allow-list, dialog policy, no telemetry, and it never types
 passwords or 2FA codes). Counts move as the scanner and the code change — their own report is the
 live number.
 
@@ -94,9 +94,8 @@ Install it and ask for something that leaves a visible result — there is nothi
 > Go to my orders page on `<site>` and tell me the delivery address on the most recent order.
 
 > Fill in this contact form, but stop and show me the filled form before you submit it.
-the model as a `ref`-numbered list. The first time it meets a verification page it **reports the page back
-to you** — take the window over by hand and it continues from where it left off (sign-ins have no detector:
-the agent is told to stop when it sees one).
+
+What you should see: a real browser window on your desktop doing the clicking, and the page coming back to
 the model as a `ref`-numbered list. The first time it meets a sign-in, a 2FA prompt or a verification page
 it **reports the page back to you** — take the window over by hand and it continues from where it left off.
 Native dialogs are the one case that is enforced at the interface: they are parked and never auto-accepted.

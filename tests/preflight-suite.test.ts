@@ -118,7 +118,9 @@ test('preflight.mjs has no bypass: nothing can replace the test run from outside
     'preflight.mjs must not accept an injected suite summary (that is the false-green channel again)',
   )
   assert.ok(
-    /execFileSync\(\s*'node',\s*\['--test'/.test(script),
+    // 走 `process.execPath`（不再经 shell 的 'node'）也算"自己跑"：关键是它真的调起了测试，
+    // 而不是从某个文件/环境变量读一份现成汇总。
+    /execFileSync\(\s*(?:'node'|process\.execPath),\s*\['--test'/.test(script),
     'preflight.mjs must run the suite itself, not read a summary from somewhere',
   )
 })
@@ -150,4 +152,120 @@ test('process level: the shared judgement exits 2 on the 0.7.8 shape', () => {
   const output = String(run.stdout ?? '') + String(run.stderr ?? '')
   assert.equal(run.status, 2, 'the judgement must exit 2 (hard error), got ' + String(run.status) + ':\n' + output)
   assert.match(output, /被取消：7 条/, 'it must name the cancelled count:\n' + output)
+})
+
+// ---------------------------------------------------------------------------
+// 2026-11-28：TAP 前缀（`# tests N`）。外部评审在 Node 22.23.2 上遇到——管道下 reporter
+// 换成了 TAP，旧实现只认 `ℹ`，于是"读不到计数"被当成没跑起来（假红）。
+// 这条测试喂**真实 TAP 形状**，而不是合成 `ℹ` 文本：单测绿、真实路径红的那种漏，只好用
+// 真形状来钉。
+// ---------------------------------------------------------------------------
+
+test('a TAP-format summary (# tests N) is read, not treated as unreadable', () => {
+  const tap = [
+    'TAP version 13',
+    '# tests 434',
+    '# suites 0',
+    '# pass 431',
+    '# fail 0',
+    '# cancelled 0',
+    '# skipped 3',
+    '# todo 0',
+    '# duration_ms 49683.0003',
+  ].join('\n')
+  const result = checkSuiteSummary(tap, 0)
+  assert.deepEqual(result.problems, [], 'a TAP summary must be readable: ' + result.problems.join('; '))
+  assert.match(result.okLine, /434 \/ pass 431 \/ fail 0/, 'the ok line must quote the TAP numbers')
+  assert.match(result.okLine, /skipped 3/)
+})
+
+test('both prefixes are accepted in one run (reporter switches mid-pipe)', () => {
+  const mixed = ['# tests 5', 'ℹ pass 5', 'ℹ fail 0', '# cancelled 0', '# skipped 0', 'ℹ todo 0'].join('\n')
+  const result = checkSuiteSummary(mixed, 0)
+  assert.deepEqual(result.problems, [], 'mixed prefixes must not be read as missing counts')
+})
+
+test('a TAP summary with cancelled tests is still RED', () => {
+  // 0.7.8 那一课：计数格式变了，判定不许跟着变松。
+  const tap = ['# tests 278', '# pass 271', '# fail 0', '# cancelled 7', '# skipped 0', '# todo 0'].join('\n')
+  const result = checkSuiteSummary(tap, 0)
+  assert.match(result.problems.join('\n'), /被取消：7 条/, 'TAP output must not bypass the cancelled gate')
+})
+
+test('preflight.mjs runs the suite without a shell (no DEP0190, no glob dependence)', () => {
+  // 旧实现 `execFileSync('node', ['--test','tests/*.test.ts'], { shell: true })`：Node 每次
+  // 都报 DEP0190（参数拼接风险），而且是否展开 glob 取决于是 cmd 还是 sh。
+  const script = read('scripts/preflight.mjs')
+  // 只看真正的调用形状，而不是全文搜 `shell:` —— npm 那条还留了一个"找不到 npm-cli 就退回
+  // shell"的兜底，全文搜会把兜底当成违规。
+  assert.ok(
+    script.includes("execFileSync(process.execPath, ['--test', ...suiteFiles]"),
+    'the node test run must use the explicit file list without a shell',
+  )
+  assert.ok(script.includes("readdirSync(join(root, 'tests'))"), 'the test files must be expanded in JS')
+  assert.ok(
+    !script.includes("execFileSync('node', ['--test', 'tests/*.test.ts']"),
+    'the old shell+glob call must be gone',
+  )
+  assert.ok(script.includes('function runNpm(args)'), 'npm must be invoked through its CLI, not a shell')
+})
+
+// ---------------------------------------------------------------------------
+// 2026-11-28（第二轮评审）：取数方式本身能被骗。TAP 下测试自己的 console.log 会渲染成
+// `# …` 注释行，所以"逐行取第一个匹配"等于让任意一条测试决定门禁读到多少条。
+// 现在只认**最后一段**摘要块，而且这块必须同时有 tests / pass / fail。
+// ---------------------------------------------------------------------------
+
+test('a forged `# tests 999` ahead of the real summary never becomes the count', () => {
+  // 一条 `console.log('tests 999')` 就能在真实汇总前插一行伪造计数（这就是旧实现的漏洞）。
+  const output = [
+    'TAP version 13',
+    '# tests 999',
+    'ok 1 - some subtest',
+    '',
+    '# tests 438',
+    '# suites 0',
+    '# pass 435',
+    '# fail 0',
+    '# cancelled 0',
+    '# skipped 3',
+    '# todo 0',
+    '# duration_ms 49683.0003',
+  ].join('\n')
+  const parsed = parseSuiteSummary(output)
+  assert.equal(parsed.counts.tests, 438, 'the real summary is the last block, not the forged line')
+  assert.deepEqual(parsed.missing, [], 'a complete real block must be fully readable')
+  const result = checkSuiteSummary(output, 0)
+  assert.deepEqual(
+    result.problems,
+    [],
+    'a clean run with a forged line ahead of it is still green: ' + result.problems.join('; '),
+  )
+})
+
+test('forged counts with no real summary stay unreadable (a line or two is not a summary)', () => {
+  // 只有伪造、没有真汇总：不许把伪造值当数。单行、两行都不构成"块"（真汇总有 tests+pass+fail）。
+  for (const forged of [
+    ['TAP version 13', '# tests 999'].join('\n'),
+    ['TAP version 13', '# tests 999', '# pass 999'].join('\n'),
+    ['ℹ tests 999', 'ℹ pass 999'].join('\n'),
+  ]) {
+    const parsed = parseSuiteSummary(forged)
+    assert.deepEqual(Object.keys(parsed.counts), [], 'nothing may be read out of a forged fragment: ' + forged)
+    assert.equal(parsed.missing.length, 6, 'every counter must count as unreadable')
+    const result = checkSuiteSummary(forged, 0)
+    assert.ok(
+      result.problems.some((p) => /读不到计数/.test(p)),
+      'a forged fragment must be RED as unreadable, got: ' + result.problems.join('; '),
+    )
+  }
+})
+
+test('the parser reads the last complete block, so a run cannot be re-labelled mid-stream', () => {
+  // 两次汇总（比如先跑一半又重跑）时以后者为准：门禁要的是**这一次**的真实总数。
+  const first = summary({ tests: 200, suites: 0, pass: 200, fail: 0, cancelled: 0, skipped: 0, todo: 0 })
+  const second = summary({ tests: 438, suites: 0, pass: 435, fail: 0, cancelled: 0, skipped: 3, todo: 0 })
+  const parsed = parseSuiteSummary([first, '', second].join('\n'))
+  assert.equal(parsed.counts.tests, 438, 'the last complete block wins')
+  assert.equal(parsed.counts.skipped, 3)
 })

@@ -13,7 +13,8 @@
  * 实际出现过的文件求差集 —— 差出来的就是 0 覆盖，明着列出来。
  *
  * 用法：node scripts/coverage.mjs [--verbose]
- *   退出码恒为 0：覆盖率**不是**门禁（一开始就拿它卡人会挡路）。
+ *   退出码：0 = 出数了（低不是失败，覆盖率**不是**门禁）；
+ *           2 = 没跑起来，或跑起来了但报告读不出任何行（读不到就不报 0，免得把"读不懂"说成"没覆盖"）。
  */
 import { execFileSync } from 'node:child_process'
 import { readdirSync } from 'node:fs'
@@ -51,7 +52,8 @@ function parseReport(output) {
   const files = new Map()
   const stack = []
   for (const rawLine of output.split('\n')) {
-    const line = rawLine.replace(/^ℹ\s?/, '')
+    // 两种前缀都认：`ℹ `（默认 reporter）与 `# `（TAP reporter，Node 22 的管道下会这样）。
+    const line = rawLine.replace(/^(?:ℹ|#)\s?/, '')
     const match = /^( *)(\S.*?)\s*\|\s*([\d.]*)\s*\|\s*([\d.]*)\s*\|\s*([\d.]*)\s*\|/.exec(line)
     if (match === null) continue
     const indent = (match[1] ?? '').length
@@ -108,6 +110,22 @@ if (failedToRun !== '') {
 }
 
 const reported = parseReport(output)
+
+// 跑了 ≠ 读到了。旧实现只兜 `failedToRun`（进程没起来），报告解析为空时照样往下走，
+// 打印出「0 覆盖 / 一条都没加载」——那是把"我读不懂这个输出"说成"你没有覆盖"，比不报更坏。
+// 两种情况要分开说：报告在、行形状变了；报告根本不在（测试没跑到 / 这个 Node 不支持那个开关）。
+if (reported.size === 0) {
+  const reportPresent = /start of coverage report|end of coverage report/.test(output)
+  console.error('✗ 覆盖率这次跑起来了，但一条模块数字都没解析出来。')
+  console.error(
+    reportPresent
+      ? '  （输出里有覆盖率报告，但行的形状变了——是解析器跟不上，不是"本次测试没加载模块"）'
+      : '  （输出里连覆盖率报告都没有——测试可能没跑到，或这个 Node 不再支持 --experimental-test-coverage）',
+  )
+  console.error('  （不报一组假的 0 覆盖：读不到数就说读不到）')
+  process.exit(2)
+}
+
 const sources = sourceFiles()
 const covered = sources.filter((file) => reported.has(file))
 const uncovered = sources.filter((file) => !reported.has(file))

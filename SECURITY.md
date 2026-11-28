@@ -19,7 +19,6 @@ Headful is the default and the safety story depends on it: the window is visible
 
 **It drives your browser, as you.** The provider opens a visible, profile-backed Chromium-family
 window (`~/.dsh/browser-profiles/playwright` by default) and reuses the logins already in it. It does
-window (`~/.dsh/browser-profiles/playwright` by default) and reuses the logins already in it. It does
 not have your passwords, and `browser_fill` **refuses** credential fields (`type=password`,
 `autocomplete=current-password` / `new-password` / `one-time-code` / `cc-*`) — typing one is a
 mechanism-level no, not a promise. Challenge pages are detected and reported as a note; there is
@@ -119,7 +118,7 @@ Two honest notes:
 ## 3. How to check all of this yourself
 
 ```sh
-npm test          # 219 tests: contracts, tool schemas, scenarios,
+npm test          # the full suite: contracts, tool schemas, scenarios,
                   # aria engine, CDP policy, diff, click/tab allow-lists, snapshot rendering,
                   # prompt budget, docs-vs-reality consistency
 npm run verify    # 60 self-contained acceptance checks in a checkout (59 checks + 1 skipped

@@ -24,6 +24,25 @@ import { fileURLToPath } from 'node:url'
 import { checkSuiteSummary } from './preflight-suite.mjs'
 
 const root = resolve(process.argv[2] ?? join(dirname(fileURLToPath(import.meta.url)), '..'))
+
+/**
+ * Run npm without a shell.
+ *
+ * `shell: true` with an argument array is exactly what Node's DEP0190 warns about (arguments
+ * are concatenated, not escaped), and it made every preflight run print that warning. On
+ * Windows `npm` is a .cmd shim, so dropping the shell means running npm's own CLI through
+ * this same node binary. If that file is missing (unusual install), fall back to the shell so
+ * the gate keeps working — correctness before tidiness.
+ *
+ * @param {string[]} args - npm arguments, e.g. ['run', 'cost']
+ * @returns {{ stdout: string }}
+ */
+function runNpm(args) {
+  const npmCli = join(dirname(process.execPath), 'node_modules', 'npm', 'bin', 'npm-cli.js')
+  const options = { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }
+  if (existsSync(npmCli)) return { stdout: execFileSync(process.execPath, [npmCli, ...args], options) }
+  return { stdout: execFileSync('npm', args, { ...options, shell: true }) }
+}
 const problems = []
 const confirm = []
 const ok = []
@@ -35,11 +54,7 @@ const readOrThrow = (rel) => {
 }
 
 // ── A. 包里装了什么 ───────────────────────────────────────────────────────────
-const packed = new Set(
-  JSON.parse(
-    execFileSync('npm', ['pack', '--dry-run', '--json'], { cwd: root, encoding: 'utf8', shell: true }),
-  )[0].files.map((f) => f.path),
-)
+const packed = new Set(JSON.parse(runNpm(['pack', '--dry-run', '--json']).stdout)[0].files.map((f) => f.path))
 // 这些是"用户从 npm 装到之后必须能看到"的文件：许可证与归属声明（NOTICE）、安全说明、变更记录、
 // 以及让 Gradle 式的 loader 能挂载的 cordis.patch.yml。2026-10-11 的审计就是靠这份清单抓到
 // NOTICE.md 一直没进包（npm 只会自动带上 LICENSE，不会带 NOTICE）。
@@ -66,7 +81,7 @@ ok.push('包内 ' + packed.size + ' 个文件；已确认含 lib/、locale/、co
 
 // ── B. 基线数字（来自命令本身，不是文档自述） ─────────────────────────────────
 const pkg = JSON.parse(readOrThrow('package.json'))
-const cost = execFileSync('npm', ['run', 'cost'], { cwd: root, encoding: 'utf8', shell: true })
+const cost = runNpm(['run', 'cost']).stdout
 const toolCount = Number((cost.match(/工具数[:：]\s*(\d+)/) ?? [])[1])
 const chars = Number((cost.match(/字符总数[:：]\s*(\d+)/) ?? [])[1])
 const tokens = Number((cost.match(/粗估 token[:：]\s*~?(\d+)/) ?? [])[1])
@@ -79,8 +94,18 @@ else ok.push('成本基线：' + toolCount + ' 工具 / ' + chars + ' 字符 / ~
 // 现在读全部计数，并且恒等式对不上、命令非零退出都算硬错误。
 let suiteOut = ''
 let suiteExit = 0
+// 测试文件在这里自己展开，不走 shell：既避免 `shell: true` 的参数拼接与 DEP0190 警告，
+// 也让 Windows / POSIX 行为一致（cmd.exe 不展开 glob，Node 才展开——两边都别依赖）。
+const suiteFiles = readdirSync(join(root, 'tests'))
+  .filter((name) => name.endsWith('.test.ts'))
+  .sort()
+  .map((name) => 'tests/' + name)
 try {
-  suiteOut = execFileSync('node', ['--test', 'tests/*.test.ts'], { cwd: root, encoding: 'utf8', shell: true })
+  suiteOut = execFileSync(process.execPath, ['--test', ...suiteFiles], {
+    cwd: root,
+    encoding: 'utf8',
+    maxBuffer: 64 * 1024 * 1024,
+  })
 } catch (error) {
   const failed = /** @type {{ stdout?: unknown, stderr?: unknown, status?: unknown }} */ (error)
   suiteOut = String(failed.stdout ?? '') + String(failed.stderr ?? '')
@@ -105,7 +130,7 @@ if (existsSync(join(root, TOGGLE_SUITE))) {
     )
   } else {
     try {
-      execFileSync('node', ['--test', TOGGLE_SUITE], { cwd: root, encoding: 'utf8', shell: true })
+      execFileSync(process.execPath, ['--test', TOGGLE_SUITE], { cwd: root, encoding: 'utf8' })
       ok.push('配套件跨仓库检查：通过（DSH_TOGGLE_DIR=' + toggleDir + '）')
     } catch (error) {
       const failed = /** @type {{ stdout?: unknown, stderr?: unknown }} */ (error)
