@@ -122,21 +122,10 @@ export class PlaywrightProvider {
           cookies?: unknown
           origins?: unknown
         }
-        // With no live session, the exported localStorage origins are the honest stand-in for
-        // "sites this browser visited": a site can only have storage there if it was loaded.
-        const hosts = new Set<string>()
-        if (Array.isArray(exported.origins)) {
-          for (const entry of exported.origins as Array<{ origin?: unknown }>) {
-            const origin = entry?.origin
-            if (typeof origin !== 'string') continue
-            if (!origin.startsWith('http://') && !origin.startsWith('https://')) continue
-            try {
-              hosts.add(registrableDomain(new URL(origin).host))
-            } catch {
-              /* unparsable origin: skip it */
-            }
-          }
-        }
+        // Playwright 的 storageState().origins 只包含写过 localStorage 的 origin，不是访问历史：
+        // 实测这份导出有 1942 个 cookie / 530 个域，origins 只有 2 条。拿它当「访问过的域」
+        // 会把绝大多数真实登录域都当第三方剔掉（名单只剩 2 个域）。所以快照不做第一方过滤，
+        // 明确以 unfiltered 出；设置页会写清这只是按 cookie 特征推测。
         if (Array.isArray(exported.cookies)) {
           // The export carries raw values, so the token-likeness signal has to be computed here —
           // without it every "httpOnly but not session-scoped" cookie stops counting and the
@@ -150,7 +139,7 @@ export class PlaywrightProvider {
             ...(cookie.secure === true ? { secure: true } : {}),
             ...(typeof cookie.value === 'string' && looksLikeToken(cookie.value) ? { tokenLike: true } : {}),
           }))
-          publishLoginSites(summarizeLoginSites(rows, 'snapshot', Date.now(), { visited: hosts }))
+          publishLoginSites(summarizeLoginSites(rows, 'snapshot', Date.now()))
         }
       } catch {
         /* no state file yet, or it is not valid JSON: nothing to publish */

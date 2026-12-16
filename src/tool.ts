@@ -152,8 +152,10 @@ export function apply(ctx: Context, config: ToolConfig): void {
       .cookieJar()
       .then(async (rows) => {
         publishLoginSites(
+          // visitedHosts() 只有「此刻还开着的标签页」—— 不是访问过的站的全集。拿它当第一方
+          // 过滤器会把别的登录站点全筛掉（开着的页一变，名单就跟着跳）。所以只保留页面标题
+          // 作展示用，候选不过滤；attribution 由 summarizeLoginSites 如实报成 unfiltered。
           summarizeLoginSites(rows, 'live', now, {
-            visited: session.visitedHosts(),
             titles: await session.siteTitles(),
           }),
         )

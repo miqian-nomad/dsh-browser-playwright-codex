@@ -318,3 +318,36 @@ test('快照路径也要认出"值像令牌"的 cookie（否则快照视图会�
   assert.equal(site.likely, true, 'httpOnly + 令牌形状 → 推测登录')
   provider.dispose?.()
 })
+
+
+test('快照里的 localStorage origins 不能当「访问过的域」：别把真正的登录域筛没了', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-provider-origins-'))
+  try {
+    const stateFile = path.join(dir, 'dsh-storage-state.json')
+    const expires = Math.floor(Date.now() / 1000) + 86400
+    const token = 'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.dBjftJeZ4CVPmB92K27uhbUJU1p1r_wW1gFWFOEjXk'
+    fs.writeFileSync(
+      stateFile,
+      JSON.stringify({
+        cookies: [
+          { name: 'sid', value: token, domain: '.example.com', path: '/', expires, httpOnly: true },
+          { name: 'sid', value: token, domain: '.other.example', path: '/', expires, httpOnly: true },
+        ],
+        // 只写过一个 localStorage origin，但 cookie 里有两个登录域。
+        origins: [{ origin: 'http://one.example', localStorage: [] }],
+      }),
+    )
+    const p = new PlaywrightProvider({ ...config, launch: { ...config.launch, persistent: true, profileDir: dir } })
+    const published = getLoginSites()
+    assert.ok(published !== undefined, 'provider 构造时从导出文件发布一份')
+    assert.equal(published.attribution, 'unfiltered', 'localStorage origins 不是访问历史，不能声称第一方过滤')
+    assert.deepEqual(
+      published.sites.map((s) => s.domain).sort(),
+      ['example.com', 'other.example'],
+      '不能因为 origins 里只有 one.example，就把两个登录域当第三方筛掉',
+    )
+    p.dispose?.()
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
+})
