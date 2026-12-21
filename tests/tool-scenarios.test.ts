@@ -12,9 +12,7 @@ import assert from 'node:assert/strict'
 import os from 'node:os'
 import path from 'node:path'
 import { Context } from '@deepseek-ai/cordis'
-import ToolRuntime, { type ToolExecutionResult } from '@deepseek-ai/dsh-tools'
-import * as nativeExecutor from '@deepseek-ai/dsh-tool-executor-native'
-import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
+import type { ToolExecutionResult } from '@deepseek-ai/dsh-tools'
 // Boundary adapter: the harness renamed CallId to ToolCallId; this plugin owns
 // its own brand so a harness release cannot break the import (src/compat.ts).
 import { CallId } from '../src/compat.ts'
@@ -28,6 +26,7 @@ import type { PlaywrightConfig } from '../src/config.ts'
 import * as browserTool from '../src/tool.ts'
 import type { ToolConfig } from '../src/tool.ts'
 import { startStoreServer, type StoreFixture } from './fixtures/store-server.ts'
+import { mountToolHarness } from './helpers/tool-harness.ts'
 
 // 隔离设置页的真实用户状态：这套用例的期望值按 legacy（兼容模式）的树写。
 process.env.DSH_BROWSER_STATE_FILE = path.join(os.tmpdir(), 'dsh-browser-tests-state-tool-scenarios.json')
@@ -84,13 +83,9 @@ let callCounter = 0
 /** Fresh assembled context per test; all share the one real browser. */
 async function assemble(overrides: Partial<ToolConfig> = {}): Promise<Context> {
   const ctx = new Context()
-  await ctx.plugin(SystemPrompt)
-  await ctx.plugin(ToolRuntime)
-  // 0.2.2 split execution out of the registry: the ToolRuntime plugin owns
-  // registration and scoped dispatch, but a batch only settles once an executor
-  // is mounted in the same composition — without one, ctx.tools.execute rejects
-  // with ToolExecutorUnavailableError before any tool runs.
-  nativeExecutor.apply(ctx)
+  // 0.3 selects a root registry: SystemPrompt + ToolRuntime alone can register
+  // tools, but ctx.tools.execute needs the native root mounted to settle a batch.
+  await mountToolHarness(ctx)
   await ctx.plugin(BrowserRuntime)
   ctx.browser.registerProvider(provider)
   browserTool.apply(ctx, { ...toolConfig, ...overrides })
@@ -671,10 +666,7 @@ function policyProvider(): PlaywrightProvider {
 /** assemble() against a specific provider (the shared one has no allow-list). */
 async function assembleWith(p: PlaywrightProvider, overrides: Partial<ToolConfig> = {}): Promise<Context> {
   const ctx = new Context()
-  await ctx.plugin(SystemPrompt)
-  await ctx.plugin(ToolRuntime)
-  // Same reason as assemble(): 0.2.2 needs an executor mounted to settle a batch.
-  nativeExecutor.apply(ctx)
+  await mountToolHarness(ctx)
   await ctx.plugin(BrowserRuntime)
   ctx.browser.registerProvider(p)
   browserTool.apply(ctx, { ...toolConfig, ...overrides })

@@ -11,15 +11,20 @@ Playwright-powered browser capability for [DeepSeek Harness](https://github.com/
 dsh plugin --profile <name> add dsh-browser-playwright-codex
 ```
 
-The bundle mounts three rows: the `ctx.browser` seam (`service`), the Playwright provider (`playwright`), and the model-facing tool family (`tool`).
+The bundle mounts one loader row, which in turn mounts three concerns: the `ctx.browser` seam (`service`),
+the Playwright provider (`playwright`), and the model-facing tool family (`tool`).
 
-**Compatibility.** Built and tested against DSH `0.2.2-rc.1`. The dependency ranges are **floors, not
-wildcards**: peers `@deepseek-ai/cordis` `>=4.1.0`, `@deepseek-ai/dsh-llm` `>=0.2.2-rc.1`,
-`@deepseek-ai/dsh-tools` `>=0.2.2-rc.1`, and the direct dependency `@deepseek-ai/schemastery` `^3.19.0`. The
-floors stop an empty project from resolving a very old `0.0.1-rc.*` build while still letting a newer harness
-install; a prerelease whose `[major, minor, patch]` tuple differs from `0.2.2` (for example `0.2.3-rc.*`) is
-outside a `>=0.2.2-rc.1` range and may draw a **peer warning** — a warning, not an install failure (pnpm does
-not enforce peer ranges strictly by default). `npm run doctor` re-checks the harness exports after an upgrade.
+**Compatibility.** Built and tested against DSH `0.3.0-rc.4`. The manifest declares `engines.dsh`
+`^0.3.0-rc.4`, peers `@deepseek-ai/cordis` `^4.2.1`, `@deepseek-ai/dsh-llm` `^0.3.0-rc.4`,
+`@deepseek-ai/dsh-tools` `^0.3.0-rc.4`, and the direct dependency `@deepseek-ai/schemastery` `^3.20.1`.
+DSH checks `engines.dsh` against the running version, including prereleases; a different release tuple
+or a newer minor line needs its range checked rather than assumed compatible. `npm run doctor` re-checks
+the harness exports after an upgrade.
+
+**Tool-name collisions.** Another installed browser backend may register the same interactive
+`browser_*` names (for example `browser_tabs`), and can take precedence over this plugin's tool. Keep
+one interactive browser backend active per deployment (switch the others to read-only or disable
+them). This plugin's own launch keeps `chromiumSandbox: true` and adds `--test-type`.
 
 ### Your first task
 

@@ -1,6 +1,6 @@
 {
   "name": "dsh-browser-playwright-codex",
-  "version": "0.9.1",
+  "version": "0.9.2",
   "description": "Browser automation for DeepSeek Harness, one plugin: fill in forms, scrape lists and work across tabs in real pages, using the logins you already have. Runs in a visible window that stays quiet when minimised; native dialogs are parked instead of confirmed, CAPTCHA pages are flagged with a note that says stop and hand the page back, password / one-time-code / card fields are refused by browser_fill, and the Settings card (enable/disable, page-reading mode, capability gates) now lives inside this package.",
   "license": "MIT",
   "type": "module",
@@ -70,24 +70,25 @@
     "coverage": "node scripts/coverage.mjs"
   },
   "dependencies": {
-    "@deepseek-ai/schemastery": "^3.18.4",
+    "@deepseek-ai/schemastery": "^3.20.1",
     "playwright-core": "~1.62.1"
   },
   "peerDependencies": {
-    "@deepseek-ai/cordis": ">=4.1.0",
-    "@deepseek-ai/dsh-llm": ">=0.2.2-rc.5",
-    "@deepseek-ai/dsh-tools": ">=0.2.2-rc.5"
+    "@deepseek-ai/cordis": "^4.2.1",
+    "@deepseek-ai/dsh-llm": "^0.3.0-rc.4",
+    "@deepseek-ai/dsh-tools": "^0.3.0-rc.4"
   },
   "devDependencies": {
-    "@deepseek-ai/cordis": "4.1.0",
-    "@deepseek-ai/dsh-agent": "0.2.2-rc.5",
-    "@deepseek-ai/dsh-attachment": "0.2.2-rc.5",
-    "@deepseek-ai/dsh-llm": "0.2.2-rc.5",
-    "@deepseek-ai/dsh-session": "0.2.2-rc.5",
-    "@deepseek-ai/dsh-system-prompt": "0.2.2-rc.5",
-    "@deepseek-ai/dsh-tools": "0.2.2-rc.5",
-    "@deepseek-ai/dsh-tool-executor-native": "0.2.2-rc.5",
-    "@deepseek-ai/schemastery": "3.19.0",
+    "@deepseek-ai/cordis": "4.2.1",
+    "@deepseek-ai/dsh-agent": "0.3.0-rc.4",
+    "@deepseek-ai/dsh-attachment": "0.3.0-rc.4",
+    "@deepseek-ai/dsh-llm": "0.3.0-rc.4",
+    "@deepseek-ai/dsh-session": "0.3.0-rc.4",
+    "@deepseek-ai/dsh-session-projection": "0.3.0-rc.4",
+    "@deepseek-ai/dsh-system-prompt": "0.3.0-rc.4",
+    "@deepseek-ai/dsh-tool-registry-native": "0.3.0-rc.4",
+    "@deepseek-ai/dsh-tools": "0.3.0-rc.4",
+    "@deepseek-ai/schemastery": "3.20.1",
     "@types/node": "^24.13.3",
     "prettier": "^3.9.9",
     "tsx": "^4.20.0",
@@ -103,6 +104,7 @@
     }
   },
   "engines": {
+    "dsh": "^0.3.0-rc.4",
     "node": "^22.19.0 || >=24.0.0"
   },
   "packageManager": "pnpm@10.31.0",

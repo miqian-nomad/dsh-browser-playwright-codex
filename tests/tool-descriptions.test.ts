@@ -1,13 +1,13 @@
-﻿import { test } from 'node:test'
+import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { Context } from '@deepseek-ai/cordis'
-import ToolRuntime from '@deepseek-ai/dsh-tools'
-import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
+import { projectToolSchema } from '@deepseek-ai/dsh-tools'
 import BrowserRuntime from '../src/service.ts'
 import { PlaywrightProvider } from '../src/provider.ts'
 import type { PlaywrightConfig } from '../src/config.ts'
 import * as browserTool from '../src/tool.ts'
 import type { ToolConfig } from '../src/tool.ts'
+import { mountToolHarness } from './helpers/tool-harness.ts'
 
 /**
  * Description coverage: every rule a tool description used to carry must still
@@ -113,12 +113,16 @@ let descriptions: Map<string, string>
 
 test('assemble the full tool surface once', async () => {
   const root = new Context()
-  await root.plugin(SystemPrompt)
-  await root.plugin(ToolRuntime)
+  await mountToolHarness(root)
   await root.plugin(BrowserRuntime)
   root.browser.registerProvider(new PlaywrightProvider(pwConfig))
   browserTool.apply(root, toolConfig)
-  descriptions = new Map(root.tools.schemas().map((schema) => [schema.name, schema.description]))
+  descriptions = new Map(
+    root.tools.getAll().map((tool) => {
+      const schema = projectToolSchema(tool, true)
+      return [schema.name, schema.description]
+    }),
+  )
   assert.ok(descriptions.size >= 20)
 })
 

@@ -1,3 +1,31 @@
+## 0.9.2 — 2026-12-21
+
+一句话摘要：**适配 DSH 0.3.0-rc.4，修好升级后插件被拒载、浏览器工具注册失败的问题**；同时把开发、构建和测试依赖与新的工具根注册表接口对齐。
+
+### Compatibility
+
+- 需要 DSH `0.3.0-rc.4`：`engines.dsh` 为 `^0.3.0-rc.4`，peer 要求 `@deepseek-ai/cordis` `^4.2.1`、`@deepseek-ai/dsh-llm` `^0.3.0-rc.4`、`@deepseek-ai/dsh-tools` `^0.3.0-rc.4`，直接依赖 `@deepseek-ai/schemastery` `^3.20.1`。仍在使用 DSH 0.2.x 的部署留在 `0.9.1`。
+- 同一部署里若同时启用另一个提供 `browser_*` 交互工具的后端，同名项可能被对方抢占（例如 `browser_tabs`）；一个会话只保留一个交互式浏览器后端。
+
+### Fixed
+
+- **工具注册恢复**：`ctx.tools.schemas()` 已在 DSH 0.3 移除，插件的加载期自检改用 `ctx.tools.getAll()`；源码与 `lib/tool.js` 由 `npm run build` 重新生成。
+- **工具根注册表迁移**：测试装配由旧的 `dsh-tool-executor-native` 改为 DSH 0.3 的 `dsh-tool-registry-native`；工具 schema 的线上投影改用 `projectToolSchema()`，测试与验证、成本计量脚本同步更新。
+- **开发依赖断链**：把 DSH 0.3 全套开发依赖和 TypeScript/tsx/prettier/playwright-core 独立安装到项目专用依赖目录，不再指向会被全局 npm 清理带走的路径；`npm ls --depth=0` 无缺失或版本冲突。
+- **文档对齐**：README / PLUGIN-README 的兼容说明改为 DSH 0.3.0-rc.4 与当前依赖范围，并写明与 DS Bot 内置浏览器同名时的处理方式。
+
+### Tests
+
+- 新增共享测试装配，更新工具 schema、描述预算、场景链、表单值和隐私共 5 组测试到 DSH 0.3 的 `SystemPrompt + ToolsService + NativeToolRegistry`。
+- 全套 **445 条 / 442 过 / 0 失败 / cancelled 0 / skipped 3 / todo 0**；3 条跳过的是需要外网的手动 live 用例，本次未跑 live。
+
+### Verified
+
+- `npm run build`、`npm run typecheck` 均为 0。
+- `npm run prepublishOnly` 全过：全套测试、swarm 校验、60 项验收、preflight 0 硬错误。
+- `npm run doctor`：DSH 0.3.0-rc.4 下所有运行时导出可用。
+- 最终运行态实测：模型实际调用到本插件的 `browser_tabs`，返回就绪标签页；插件启动的 Chrome 使用 `playwright` profile，参数只有 `--test-type` 与 `--remote-debugging-pipe`，**没有 `--no-sandbox`**，窗口无警告信息栏。
+
 ## 0.9.1 — 2026-12-16
 
 一句话摘要：**「已登录的站点」不再拿"访问过的域"做硬过滤**——以前用 localStorage origins / 当前标签页当"访问历史"筛第一方，实测导出里 1942 个 cookie / 530 个域、origins 只有 2 条，结果把绝大多数真实登录域都筛没了。现在改成列所有「按会话特征像登录」的域，并如实标注这只是按 cookie 特征推测。

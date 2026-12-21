@@ -380,12 +380,12 @@ const contractMod = await import('../lib/contract.js')
 const reg = []
 const toolConfig = toolMod.Config({})
 // The plugin checks its own surface against contract.ts at load time, so the
-// fake registry has to answer schemas() the way the real one does.
+// fake registry has to answer getAll() the way the real 0.3 registry does.
 toolMod.apply(
   {
     browser: { acquire: async () => ({}) },
     get: () => undefined,
-    tools: { register: (t) => reg.push(t), schemas: () => reg },
+    tools: { register: (t) => reg.push(t), getAll: () => reg },
   },
   toolConfig,
 )

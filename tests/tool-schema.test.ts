@@ -4,14 +4,14 @@ import { readFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { Context } from '@deepseek-ai/cordis'
-import ToolRuntime from '@deepseek-ai/dsh-tools'
-import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
+import { projectToolSchema } from '@deepseek-ai/dsh-tools'
 import BrowserRuntime from '../src/service.ts'
 import { PlaywrightProvider } from '../src/provider.ts'
 import type { PlaywrightConfig } from '../src/config.ts'
 import * as browserTool from '../src/tool.ts'
 import type { ToolConfig } from '../src/tool.ts'
 import { registeredToolNames, toolNames, type ToolSurfaceConfig } from '../src/contract.ts'
+import { mountToolHarness } from './helpers/tool-harness.ts'
 
 // 隔离设置页的真实用户状态：这套用例的期望值按 legacy（兼容模式）的树写。
 process.env.DSH_BROWSER_STATE_FILE = path.join(os.tmpdir(), 'dsh-browser-tests-state-tool-schema.json')
@@ -53,17 +53,20 @@ const toolConfig: ToolConfig = {
 /** Assemble one context with the tool family applied and return the wire names. */
 async function assemble(config: ToolConfig): Promise<{ root: Context; names: string[] }> {
   const root = new Context()
-  await root.plugin(SystemPrompt)
-  await root.plugin(ToolRuntime)
+  await mountToolHarness(root)
   await root.plugin(BrowserRuntime)
   root.browser.registerProvider(new PlaywrightProvider(pwConfig))
   browserTool.apply(root, config)
-  const names = root.tools
-    .schemas()
+  const names = wireSchemas(root)
     .map((schema) => schema.name)
     .filter((name) => name.startsWith(config.toolPrefix))
     .sort()
   return { root, names }
+}
+
+/** Project the live definitions the way the model-facing wire sees them. */
+function wireSchemas(root: Context) {
+  return root.tools.getAll().map((tool) => projectToolSchema(tool, true))
 }
 
 test('the registered surface matches the contract exactly, in both directions', async () => {
@@ -102,7 +105,7 @@ test('registerDisabledTools restores the full discoverable surface', async () =>
 
 test('spot-check the wire projection of one schema', async () => {
   const { root } = await assemble(toolConfig)
-  const navigate = root.tools.schemas().find((schema) => schema.name === 'browser_navigate')
+  const navigate = wireSchemas(root).find((schema) => schema.name === 'browser_navigate')
   assert.ok(navigate !== undefined)
   assert.match(navigate.description, /navigate/i)
   const params = navigate.parameters as { properties: Record<string, unknown>; required: string[] }
@@ -112,7 +115,7 @@ test('spot-check the wire projection of one schema', async () => {
 
 test('browser_fill takes its value under either spelling, and says so in the schema', async () => {
   const { root } = await assemble(toolConfig)
-  const fill = root.tools.schemas().find((schema) => schema.name === 'browser_fill')
+  const fill = wireSchemas(root).find((schema) => schema.name === 'browser_fill')
   assert.ok(fill !== undefined)
   const params = fill.parameters as {
     properties: Record<string, { description?: string }>
@@ -131,13 +134,12 @@ test('browser_fill takes its value under either spelling, and says so in the sch
 
 test('tool names respect the configured prefix', async () => {
   const { root } = await assemble({ ...toolConfig, toolPrefix: 'web_' })
-  assert.ok(root.tools.schemas().some((schema) => schema.name === 'web_click'))
+  assert.ok(wireSchemas(root).some((schema) => schema.name === 'web_click'))
 })
 
 test('invalid tool prefixes fail plugin load', async () => {
   const root = new Context()
-  await root.plugin(SystemPrompt)
-  await root.plugin(ToolRuntime)
+  await mountToolHarness(root)
   await root.plugin(BrowserRuntime)
   root.browser.registerProvider(new PlaywrightProvider(pwConfig))
   assert.throws(() => browserTool.apply(root, { ...toolConfig, toolPrefix: 'Bad-Prefix!' }), /toolPrefix/)
@@ -166,7 +168,7 @@ test('README parameter signatures match the live schemas', async () => {
           })
     declared.set(row[1], params)
   }
-  const live = root.tools.schemas()
+  const live = wireSchemas(root)
   assert.deepEqual(
     [...declared.keys()].sort(),
     live.map((schema) => schema.name).sort(),

@@ -15,9 +15,6 @@ import os from 'node:os'
 import path from 'node:path'
 import { createServer, type Server } from 'node:http'
 import { Context } from '@deepseek-ai/cordis'
-import ToolRuntime from '@deepseek-ai/dsh-tools'
-import * as nativeExecutor from '@deepseek-ai/dsh-tool-executor-native'
-import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import { CallId } from '../src/compat.ts'
 import BrowserRuntime from '../src/service.ts'
 import { PlaywrightProvider } from '../src/provider.ts'
@@ -26,6 +23,7 @@ import type { PlaywrightConfig } from '../src/config.ts'
 import type { ToolConfig } from '../src/tool.ts'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import type { ToolExecutionResult } from '@deepseek-ai/dsh-tools'
+import { mountToolHarness } from './helpers/tool-harness.ts'
 
 process.env.DSH_BROWSER_STATE_FILE = path.join(os.tmpdir(), 'dsh-browser-combobox-state.json')
 
@@ -94,9 +92,7 @@ after(async () => {
 
 async function assemble(): Promise<Context> {
   const ctx = new Context()
-  await ctx.plugin(SystemPrompt)
-  await ctx.plugin(ToolRuntime)
-  nativeExecutor.apply(ctx)
+  await mountToolHarness(ctx)
   await ctx.plugin(BrowserRuntime)
   ctx.browser.registerProvider(provider)
   browserTool.apply(ctx, toolConfig)

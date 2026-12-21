@@ -1012,7 +1012,7 @@ export function apply(ctx: Context, config: ToolConfig): void {
    * registers (or one blocked by a typo'd name) must fail loudly here instead
    * of silently disappearing from the model's view.
    */
-  const present = new Set(ctx.tools.schemas().map((schema) => schema.name))
+  const present = new Set(ctx.tools.getAll().map((tool) => tool.name))
   const missing = [...registered].map((suffix) => p(suffix)).filter((name) => !present.has(name))
   if (missing.length > 0) {
     throw new Error(
