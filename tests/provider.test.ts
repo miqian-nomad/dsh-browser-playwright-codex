@@ -319,7 +319,6 @@ test('快照路径也要认出"值像令牌"的 cookie（否则快照视图会�
   provider.dispose?.()
 })
 
-
 test('快照里的 localStorage origins 不能当「访问过的域」：别把真正的登录域筛没了', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-provider-origins-'))
   try {
